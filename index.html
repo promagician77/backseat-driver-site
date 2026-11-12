@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#1f2a44" />
+    <title>Backseat Driver steering lab</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='26' fill='none' stroke='%2314a3b8' stroke-width='9'/%3E%3Crect x='20' y='24' width='24' height='16' rx='3' fill='%231f2a44'/%3E%3C/svg%3E" />
+    <script type="module" crossorigin src="./assets/index-DmHwjCk4.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DGfIbSrp.css">
+  </head>
+  <body>
+    <a class="skip" href="#lab">Skip to the steering lab</a>
+    <header class="top">
+      <a class="brand" href="#lab" aria-label="Backseat Driver steering lab, top">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="15" fill="none" stroke="currentColor" stroke-width="5" /><rect x="12" y="15" width="16" height="10" rx="2" fill="#1f2a44" /></svg>
+        <span>Backseat Driver <em>steering lab</em></span>
+      </a>
+      <nav aria-label="Sections">
+        <a href="#measured">Measured</a>
+        <a href="#screen-geometry">Screen geometry</a>
+        <a href="#hardware">Buttons and USB</a>
+        <a href="#unity">Unity scripts</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="lab" id="lab" aria-labelledby="lab-title">
+        <div class="lab-copy">
+          <h1 id="lab-title">Turn the wheel. The road stays level.</h1>
+          <p class="lede">
+            A working model of Backseat Driver's steering. The phone turns with the BoltWheel, a sensor filter works out
+            the wheel angle, and the game turns the picture back so a 4-year-old always sees a flat road.
+          </p>
+          <p class="how desktop-only">
+            Drag the wheel or hold <kbd>&larr;</kbd> <kbd>&rarr;</kbd>. Then set the car to <strong>Roundabouts</strong>
+            and try each filter: the phone gets the accelerometer and gyro readings a cornering car would produce.
+          </p>
+          <div class="phone-cta touch-only">
+            <button class="btn btn-go" id="driveStart" type="button">Drive with this phone</button>
+            <p class="hint">Uses the motion sensors. Turn rotation lock on, hold the phone in landscape, then turn it like a wheel.</p>
+          </div>
+        </div>
+
+        <div class="rig" id="rig">
+          <div class="stage" id="stage">
+            <svg class="seat" viewBox="0 0 640 600" aria-hidden="true">
+              <rect x="210" y="8" width="220" height="92" rx="40" class="seat-fabric" />
+              <rect x="268" y="96" width="14" height="40" rx="5" class="seat-post" />
+              <rect x="358" y="96" width="14" height="40" rx="5" class="seat-post" />
+              <rect x="70" y="126" width="500" height="520" rx="90" class="seat-fabric" />
+              <path d="M150 210 q170 -50 340 0" class="seat-seam" />
+              <path d="M300 136 v40 q20 40 -10 70" class="arm" />
+              <circle cx="300" cy="176" r="12" class="arm-joint" />
+            </svg>
+            <div class="wheel" id="wheel">
+              <svg class="ring" viewBox="0 0 400 400" aria-hidden="true">
+                <circle cx="200" cy="200" r="178" class="ring-outer" />
+                <circle cx="200" cy="200" r="150" class="ring-inner" />
+                <path d="M38.7 275.2 A178 178 0 0 1 38.7 124.8" class="grip" />
+                <path d="M361.3 124.8 A178 178 0 0 1 361.3 275.2" class="grip" />
+                <circle cx="62" cy="300" r="17" class="hw-btn" id="hwLF" />
+                <circle cx="338" cy="300" r="17" class="hw-btn" id="hwRF" />
+                <rect x="160" y="12" width="80" height="14" rx="7" class="ring-mark" />
+              </svg>
+              <div class="phone" id="phone">
+                <div class="screen" id="screen">
+                  <canvas id="world2d" aria-hidden="true"></canvas>
+                  <div class="world3d" id="world3d" aria-hidden="true"></div>
+                  <div class="safe-ring" id="safeRing" aria-hidden="true"></div>
+                  <div class="level" id="level"><div class="level-inner" id="levelInner"></div></div>
+                  <div class="attached" id="attached"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="readout" aria-live="off">
+            <dl>
+              <div><dt>Wheel</dt><dd id="rTrue">0&deg;</dd></div>
+              <div><dt>Filter says</dt><dd id="rEst">0&deg;</dd></div>
+              <div><dt>Error</dt><dd id="rErr">0.0&deg;</dd></div>
+              <div><dt>Car</dt><dd id="rCar">parked</dd></div>
+            </dl>
+            <p class="filter-state" id="filterState">Listening to the accelerometer</p>
+            <label class="wheel-range desktop-only">Wheel angle <input type="range" id="wheelRange" min="-90" max="90" step="1" value="0" aria-valuetext="straight ahead" /></label>
+            <svg class="spark" id="spark" viewBox="0 0 320 70" role="img" aria-label="Last ten seconds: wheel angle and the filter's estimate"></svg>
+          </div>
+        </div>
+
+        <aside class="panel" id="panel" aria-label="Lab controls">
+          <fieldset class="seg" id="segGame">
+            <legend>Game</legend>
+            <label><input type="radio" name="game" value="beginner" checked /><span>Beginner lanes</span></label>
+            <label><input type="radio" name="game" value="advanced" /><span>Advanced 3D</span></label>
+          </fieldset>
+          <fieldset class="seg" id="segCar">
+            <legend>Car motion (simulated)</legend>
+            <label><input type="radio" name="car" value="parked" checked /><span>Parked</span></label>
+            <label><input type="radio" name="car" value="town" /><span>Town</span></label>
+            <label><input type="radio" name="car" value="roundabouts" /><span>Roundabouts</span></label>
+          </fieldset>
+          <fieldset class="stack" id="segFilter">
+            <legend>Steering filter</legend>
+            <label><input type="radio" name="filter" value="gated" checked /><span>Gated fusion <small>used by the game</small></span></label>
+            <label><input type="radio" name="filter" value="accel" /><span>Accelerometer tilt <small>typical tilt-to-steer</small></span></label>
+            <label><input type="radio" name="filter" value="complementary" /><span>Complementary <small>always-on blend</small></span></label>
+            <label><input type="radio" name="filter" value="gyro" /><span>Gyro only <small>no correction</small></span></label>
+          </fieldset>
+          <fieldset class="seg" id="segView">
+            <legend>Keep the world level</legend>
+            <label><input type="radio" name="view" value="level" checked /><span>Level</span></label>
+            <label><input type="radio" name="view" value="fit" /><span>Level + zoom</span></label>
+            <label><input type="radio" name="view" value="off" /><span>Off</span></label>
+          </fieldset>
+          <label class="check"><input type="checkbox" id="showSafe" /> Show the circle that never leaves the screen</label>
+
+          <fieldset class="buttons-fs">
+            <legend>Wheel buttons (simulated)</legend>
+            <div class="sim-buttons" id="simButtons"></div>
+            <p class="pad-status" id="padStatus">No game controller connected. Plug one in and press a button to test the Gamepad path.</p>
+            <details class="remap">
+              <summary>Remap buttons</summary>
+              <div id="remap"></div>
+              <button class="btn btn-quiet" id="remapReset" type="button">Reset to the brief's layout</button>
+            </details>
+          </fieldset>
+
+          <details class="settings">
+            <summary>Steering and game settings</summary>
+            <div class="sliders">
+              <label>Sensitivity <output id="oSens">1.00</output><input type="range" id="sSens" min="0.6" max="1.6" step="0.05" value="1" /></label>
+              <label>Full lock (Advanced) <output id="oLock">60&deg;</output><input type="range" id="sLock" min="30" max="90" step="5" value="60" /></label>
+              <label>Lane turn (Beginner) <output id="oLane">22&deg;</output><input type="range" id="sLane" min="12" max="40" step="1" value="22" /></label>
+              <label>Laps (Advanced) <output id="oLaps">3</output><input type="range" id="sLaps" min="1" max="5" step="1" value="3" /></label>
+            </div>
+            <label class="check"><input type="checkbox" id="sound" checked /> Sound</label>
+            <label class="check"><input type="checkbox" id="springBack" checked /> Wheel springs back to centre (desktop)</label>
+            <button class="btn btn-quiet" id="recal" type="button">Recalibrate centre</button>
+          </details>
+        </aside>
+      </section>
+
+      <section class="band" id="why" aria-labelledby="why-title">
+        <div class="col">
+          <h2 id="why-title">Why the phone cannot just read its tilt</h2>
+          <p>
+            In a parked car, gravity alone tells the phone how far the wheel is turned. Once the car corners, lateral
+            acceleration adds to gravity and the "down" the phone measures leans sideways by
+            <span class="math">atan(a / g)</span>: about 17&deg; at 0.3&nbsp;g. That lean lies exactly in the steering
+            axis, so a tilt-only game steers on its own on every bend. The gyro does not see cornering, but it drifts, and
+            if the hub is tilted even a little it picks up the car's own turning as phantom steering.
+          </p>
+          <p>
+            The filter used here trusts the gyro, removes the car's yaw from it using the two in-plane gyro axes, and only
+            lets the accelerometer correct drift while the car is not turning.
+          </p>
+        </div>
+        <figure class="chart-card" id="traceFig">
+          <figcaption>
+            <strong>90 seconds of a simulated drive, held-out seed.</strong>
+            The child holds lanes and does a few big turns while the car takes corners (lower strip).
+          </figcaption>
+          <div id="traceChart" class="chart"></div>
+          <div id="latChart" class="chart chart-small"></div>
+        </figure>
+      </section>
+
+      <section class="band" id="measured" aria-labelledby="measured-title">
+        <h2 id="measured-title">Measured</h2>
+        <p class="sub" id="methodLine">Loading benchmark&hellip;</p>
+        <div class="grid-2">
+          <div class="table-card">
+            <h3>Held-out drives, Beginner lane play</h3>
+            <div id="tblResults"></div>
+          </div>
+          <figure class="chart-card">
+            <figcaption><strong>Wheel held straight through a long, steady curve</strong> (screen vertical). Median error from 20 to 40&nbsp;s into the curve. The gated filter's remaining degree is the car's body roll, which no phone-only method can tell apart from steering.</figcaption>
+            <div id="sweepChart" class="chart"></div>
+          </figure>
+        </div>
+        <div class="grid-2">
+          <div class="table-card">
+            <h3>Change one thing at a time</h3>
+            <p class="note">p95 wheel-angle error in degrees, 10 held-out drives each.</p>
+            <div id="tblRobust"></div>
+          </div>
+          <div class="table-card">
+            <h3>Take one piece out of the gated filter</h3>
+            <div id="tblAblation"></div>
+            <p class="note" id="costLine"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="band" id="screen-geometry" aria-labelledby="geo-title">
+        <div class="col">
+          <h2 id="geo-title">What stays on screen at &plusmn;90&deg;</h2>
+          <p>
+            With the OS orientation locked and the camera rolled, the turned screen always shows the world; it never shows
+            black corners. The cost is framing: only the circle as wide as the short side is visible at every angle. Lanes,
+            the player's car, the HUD and the menus live inside that circle, and the world is drawn out to the half-diagonal.
+          </p>
+          <p>
+            "Level + zoom" shrinks the view so the whole landscape frame fits the turned screen. It keeps everything in
+            view but halves the size of everything on a phone, which is why the game uses the circle instead.
+          </p>
+        </div>
+        <div class="geo-wrap">
+          <svg id="geoSvg" class="geo-svg" viewBox="0 0 520 300" role="img" aria-label="A 19.5 by 9 screen turned by 0, 45 and 90 degrees over a level world, with the circle that stays visible"></svg>
+          <div class="table-card"><div id="tblGeo"></div></div>
+        </div>
+      </section>
+
+      <section class="band" id="hardware" aria-labelledby="hw-title">
+        <h2 id="hw-title">Four buttons over USB: simulate first, then prove the hardware</h2>
+        <div class="grid-2">
+          <div class="col">
+            <p>
+              Every button source feeds one table (physical button &rarr; action), so the game never knows whether the PCB is
+              plugged in. On-screen buttons stand in from Milestone 1. Keyboard and Gamepad are wired the same way, and you
+              can try both on this page.
+            </p>
+            <ul class="facts">
+              <li><strong>Android</strong> reports game controllers as input devices with gamepad buttons, so a board that enumerates as a standard USB HID gamepad should reach Unity's Input System as a gamepad. A board that does not may need Android's USB Host API through a small Java plugin.</li>
+              <li><strong>iOS</strong> only surfaces supported controllers through Apple's Game Controller framework (MFi and the major console pads). Developers report custom HID descriptors that pair but never appear, and Apple engineers say the framework cannot be extended by third parties. Unity on iOS supports MFi controllers.</li>
+              <li><strong>Practical route:</strong> have the button board report as a USB keyboard as well. iOS and Android both accept USB keyboards; Unity's iOS keyboard path has known gaps, so plan a thin native bridge (Apple's GCKeyboard) if the stock path misses keys.</li>
+              <li><strong>Other options:</strong> Bluetooth LE with a custom service (CoreBluetooth on iOS, no MFi needed but adds a battery), or the MFi programme (certification time and a supported chip).</li>
+              <li><strong>Also flag:</strong> a cable in the USB-C port means no charging during play on most phones, and the cable must survive &plusmn;90&deg; turns at the hub.</li>
+            </ul>
+          </div>
+          <div class="table-card">
+            <h3>Button test (this page)</h3>
+            <table class="matrix">
+              <thead><tr><th scope="col">Physical</th><th scope="col">Action</th><th scope="col">Key</th><th scope="col">Pad</th><th scope="col">Last source</th></tr></thead>
+              <tbody id="btnMatrix"></tbody>
+            </table>
+            <p class="note">Press the on-screen buttons, the keys, or a controller. The row lights while held.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="band" id="unity" aria-labelledby="unity-title">
+        <h2 id="unity-title">The same filter, in C# for Unity</h2>
+        <div class="grid-2">
+          <div class="col">
+            <p>
+              The steering core is plain C# with no Unity dependency, so it compiles and runs in tests outside the editor. On
+              two exported drives it matches this page's TypeScript sample for sample.
+            </p>
+            <p id="parityLine" class="note"></p>
+            <p><a class="btn btn-quiet" href="unity-scripts.zip" download>Download the Unity scripts</a></p>
+          </div>
+          <ul class="files" id="unityFiles">
+            <li><code>Core/SteeringFilter.cs</code> gated fusion, accelerometer baseline, gyro sign detection, calibration</li>
+            <li><code>Core/SteeringMap.cs</code> analogue axis with deadzone and curve; three-lane selector with hysteresis</li>
+            <li><code>Core/LevelView.cs</code> safe circle, cover radius, fit zoom</li>
+            <li><code>Core/ButtonMap.cs</code> four physical buttons to actions, per-source holds, saved remaps</li>
+            <li><code>Runtime/SteeringInput.cs</code> Input System or legacy sensors, editor virtual wheel, pause handling</li>
+            <li><code>Runtime/LevelCamera.cs</code> camera roll, short-side orthographic size</li>
+            <li><code>Runtime/LevelHud.cs</code> upright HUD inside the safe circle</li>
+            <li><code>Runtime/BoltButtons.cs</code> on-screen, keyboard and gamepad sources</li>
+            <li><code>Runtime/OrientationLock.cs</code> landscape lock, 60 fps target</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="band limits" id="limits" aria-labelledby="limits-title">
+        <h2 id="limits-title">What this page does not prove</h2>
+        <ul>
+          <li>Every number above comes from simulated drives. The simulator models cornering, body roll, bumps, potholes, engine vibration, sensor noise, gyro bias, a tilted mount and the sensor sitting off the hub axis, but it is not a recording from a real car.</li>
+          <li>The filter's settings were tuned on drives 1&ndash;10 and scored on drives 101&ndash;130; real phones and a real BoltWheel will need a short retune from logged drives in Milestone 1.</li>
+          <li>The C# runtime scripts were type-checked against hand-written stand-ins for the Unity APIs they call, not inside Unity. The C# core was compiled and tested for real.</li>
+          <li>No USB button hardware was tested. The platform notes come from Apple, Google and Unity documentation and Apple developer forum answers.</li>
+          <li>Car body roll (about 1&deg; at 0.3&nbsp;g) turns the phone exactly like a small steering input. No phone-only method can separate the two; the lane thresholds are wide enough that it never changes a lane in the benchmark.</li>
+          <li>The phone test in QA used synthetic motion events in headless Chrome, generated by the same simulator. It shows the page's sensor path works end to end; it is not a test on a real phone.</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>Built as a working proposal for Backseat Driver. Not affiliated with any product named here.</p>
+    </footer>
+
+    <div class="drive" id="drive" hidden>
+      <div class="drive-slot" id="driveSlot"></div>
+    </div>
+
+  </body>
+</html>

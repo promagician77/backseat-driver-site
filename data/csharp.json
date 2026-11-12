@@ -1,0 +1,12 @@
+{
+ "passed": 15,
+ "failed": 0,
+ "maxDiffRad": "7.8e-16",
+ "paritySamples": 77680,
+ "nsPerSample": 97,
+ "dotnet": "8.0.133",
+ "stubTypeCheck": {
+  "InputSystem": true,
+  "Legacy": true
+ }
+}

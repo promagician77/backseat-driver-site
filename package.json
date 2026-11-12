@@ -1,0 +1,9 @@
+{
+  "name": "backseat-steering-lab-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static build of the Backseat Driver steering lab. Deploy this folder as-is; vercel.json turns off the build and sends noindex.",
+  "scripts": {
+    "start": "node init && npx --yes serve ."
+  }
+}
